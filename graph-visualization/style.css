@@ -1,0 +1,161 @@
+﻿body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background-color: #f6f8fa;
+            color: #1f2328;
+        }
+        .mono {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        .tool-btn {
+            transition: all 0.15s ease;
+        }
+        .node-group {
+            cursor: grab;
+        }
+        .node-group:active {
+            cursor: grabbing;
+        }
+        path.edge-line {
+            fill: none !important;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+        path.edge-hitarea {
+            cursor: pointer;
+            fill: none !important;
+            stroke: transparent;
+            stroke-width: 16px;
+        }
+        .control-handle {
+            cursor: move;
+            transition: r 0.12s ease, fill 0.12s ease;
+        }
+        .control-handle:hover {
+            r: 7;
+        }
+        .weight-badge {
+            cursor: pointer;
+        }
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f6f8fa;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #d0d7de;
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #afb8c1;
+        }
+
+        /* Mode Coding (Programiz-style Dark Mode) */
+        body.coding-mode {
+            background-color: #0d1117;
+            color: #e6edf3;
+        }
+        body.coding-mode header {
+            background-color: #161b22;
+            border-color: #30363d;
+        }
+        body.coding-mode header h1,
+        body.coding-mode header span,
+        body.coding-mode header select {
+            color: #e6edf3;
+        }
+        body.coding-mode .coding-hide {
+            display: none !important;
+        }
+        body.coding-mode main {
+            max-width: 100% !important;
+            padding: 12px !important;
+            display: grid !important;
+            grid-template-columns: 1fr 1fr !important;
+            gap: 12px !important;
+            height: calc(100vh - 64px);
+        }
+        @media (max-width: 1024px) {
+            body.coding-mode main {
+                grid-template-columns: 1fr !important;
+                height: auto;
+            }
+        }
+        body.coding-mode #left-workspace {
+            grid-column: span 1 !important;
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+        }
+        body.coding-mode #code-panel {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background-color: #1e1e1e;
+            border-color: #30363d;
+            height: 100%;
+        }
+        body.coding-mode #code-panel > div:first-child {
+            background-color: #252526;
+            border-color: #30363d;
+        }
+        body.coding-mode #code-file-tab {
+            background-color: #1e1e1e;
+            border-color: #30363d;
+            color: #cccccc;
+        }
+        body.coding-mode #code-panel .grid {
+            display: flex !important;
+            flex-direction: column !important;
+            flex: 1;
+        }
+        body.coding-mode #code-gutter {
+            background-color: #1e1e1e;
+            color: #858585;
+            border-color: #2d2d2d;
+        }
+        body.coding-mode #code-editor {
+            background-color: #1e1e1e;
+            color: #d4d4d4;
+            flex: 1;
+            min-height: 280px;
+            font-size: 13px;
+            caret-color: #aeafad;
+        }
+        body.coding-mode #code-hint {
+            background-color: #252526;
+            color: #9cdcfe;
+        }
+        body.coding-mode #vscode-status-bar {
+            background-color: #007acc;
+        }
+        body.coding-mode #right-coding-pane {
+            display: flex !important;
+            flex-direction: column;
+            gap: 12px;
+            height: 100%;
+        }
+        body.coding-mode #terminal-pane {
+            flex: 1;
+            border-radius: 0.5rem;
+            border: 1px solid #30363d;
+            overflow: hidden;
+        }
+        body.coding-mode #code-terminal {
+            max-height: none;
+            min-height: 160px;
+        }
+        body.coding-mode #canvas-card {
+            background-color: #1e1e1e;
+            border-color: #30363d;
+        }
+        body.coding-mode #canvas-container {
+            height: 270px !important;
+            background-color: #0d1117 !important;
+        }
+        body.coding-mode #planarity-bar {
+            background-color: #252526;
+            border-color: #30363d;
+            color: #cccccc;
+        }

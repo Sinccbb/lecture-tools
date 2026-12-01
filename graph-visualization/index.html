@@ -1,0 +1,428 @@
+﻿<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Graph Visualizer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Top Navigation Bar (GitHub Primer Light Theme) -->
+    <header class="bg-white border-b border-[#d0d7de] px-4 py-3 sm:px-6 sticky top-0 z-20">
+        <div class="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-8 h-8 rounded-lg bg-[#0969da] text-white flex items-center justify-center font-bold mono text-sm shadow-sm">
+                    G(V,E)
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h1 class="text-base sm:text-lg font-bold text-[#1f2328] leading-tight">
+                            Graph Visualizer
+                        </h1>
+                    </div>
+                    <p class="text-xs text-[#656d76] hidden sm:block">
+                        Buat simpul, double-click nama simpul untuk mengedit, atur bobot opsional, dan tarik titik tengah garis untuk melengkungkan edge.
+                    </p>
+                </div>
+            </div>
+
+            <!-- Preset & Export / Copy Controls -->
+            <div class="flex flex-wrap items-center gap-2">
+                <button id="btn-coding-mode" onclick="toggleCodingMode()" title="Beralih ke Mode Coding (Dark Mode ala Programiz)" class="px-3 py-1.5 text-xs font-semibold bg-[#24292f] hover:bg-[#1f2328] text-white border border-[#24292f] rounded-md shadow-2xs transition flex items-center gap-1.5">
+                    <span>&lt;/&gt; Mode Coding</span>
+                </button>
+                <div class="flex items-center gap-1.5 bg-[#f6f8fa] border border-[#d0d7de] rounded-md px-2 py-1">
+                    <span class="text-xs font-medium text-[#57606a]">Preset:</span>
+                    <select id="preset-select" onchange="loadPreset(this.value)" class="bg-transparent text-xs sm:text-sm font-medium text-[#1f2328] focus:outline-none cursor-pointer">
+                        <option value="empty" selected>Kanvas Kosong</option>
+                        <optgroup label="Edukasi Tree">
+                            <option value="tree-basic">Tree Dasar (n=7, e=6, Tanpa Siklus)</option>
+                            <option value="tree-binary">Rooted Binary Tree (Akar, Cabang, Daun)</option>
+                            <option value="tree-spanning">Spanning Tree (Pohon Rentang & Sisi Putus)</option>
+                            <option value="tree-mst">Weighted Tree / Latihan MST</option>
+                            <option value="tree-forest">Forest (Hutan: 2 Komponen Tree)</option>
+                            <option value="tree-star">Star Tree K₁,₆ (Pusat & Daun)</option>
+                        </optgroup>
+                        <optgroup label="Graf & Keplanaran">
+                            <option value="k4-tangled">K₄ Bersilangan (Tangled)</option>
+                            <option value="prism-10">Graf Soal: n=10, d=3 (7 Wilayah)</option>
+                            <option value="k5">Graf Lengkap K₅ (Non-Planar)</option>
+                            <option value="k33">Graf Utilitas K₃,₃ (Non-Planar)</option>
+                            <option value="petersen">Graf Petersen (10 Simpul, d=3)</option>
+                        </optgroup>
+                    </select>
+                </div>
+
+                <button onclick="exportJSON()" title="Ekspor graf ke file JSON" class="px-2.5 py-1.5 text-xs font-medium bg-white hover:bg-[#f6f8fa] text-[#1f2328] border border-[#d0d7de] rounded-md shadow-2xs transition flex items-center gap-1">
+                    JSON ↓
+                </button>
+                <label title="Impor graf dari file JSON" class="px-2.5 py-1.5 text-xs font-medium bg-white hover:bg-[#f6f8fa] text-[#1f2328] border border-[#d0d7de] rounded-md shadow-2xs transition flex items-center gap-1 cursor-pointer">
+                    JSON ↑
+                    <input type="file" id="import-json-input" accept=".json" onchange="importJSON(event)" class="hidden" />
+                </label>
+                <button id="btn-tikz" onclick="copyTikZ()" title="Salin kode LaTeX TikZ ke clipboard" class="px-2.5 py-1.5 text-xs font-medium bg-white hover:bg-[#f6f8fa] text-[#1f2328] border border-[#d0d7de] rounded-md shadow-2xs transition flex items-center gap-1">
+                    <span id="tikz-label">TikZ</span>
+                </button>
+                <button id="btn-copy" onclick="copyImage()" title="Salin gambar graf transparan ke clipboard untuk di-paste" class="px-2.5 py-1.5 text-xs font-medium bg-white hover:bg-[#f6f8fa] text-[#1f2328] border border-[#d0d7de] rounded-md shadow-2xs transition flex items-center gap-1.5">
+                    <svg class="w-3.5 h-3.5 text-[#57606a]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                    <span id="copy-label">Copy</span>
+                </button>
+                <button onclick="exportSVG()" title="Ekspor SVG dengan latar belakang transparan" class="px-2.5 py-1.5 text-xs font-medium bg-white hover:bg-[#f6f8fa] text-[#1f2328] border border-[#d0d7de] rounded-md shadow-2xs transition flex items-center gap-1.5">
+                    <svg class="w-3.5 h-3.5 text-[#57606a]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                    SVG
+                </button>
+                <button onclick="exportPNG()" title="Ekspor PNG dengan latar belakang transparan" class="px-2.5 py-1.5 text-xs font-medium bg-[#0969da] hover:bg-[#0860ca] text-white border border-[#0969da] rounded-md shadow-2xs transition flex items-center gap-1.5">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                    PNG
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="flex-1 max-w-[1440px] w-full mx-auto p-3 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
+        
+        <!-- Left & Center: Interactive Canvas Area (8 cols) -->
+        <div id="left-workspace" class="lg:col-span-8 flex flex-col gap-3">
+            
+            <!-- Interactive Mode Toolbar -->
+            <div class="coding-hide bg-white border border-[#d0d7de] rounded-lg p-2.5 flex flex-wrap items-center justify-between gap-2 shadow-2xs">
+                <div class="flex flex-wrap items-center gap-1.5" role="group">
+                    <!-- Undo & Redo Buttons -->
+                    <button id="btn-undo" onclick="undo()" disabled title="Undo (Ctrl+Z / Cmd+Z)" class="tool-btn px-2.5 py-1.5 text-xs sm:text-sm font-medium rounded-md border border-[#d0d7de] bg-white hover:bg-[#f6f8fa] text-[#1f2328] disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"/></svg>
+                        <span>Undo</span>
+                    </button>
+                    <button id="btn-redo" onclick="redo()" disabled title="Redo (Ctrl+Y / Cmd+Shift+Z)" class="tool-btn px-2.5 py-1.5 text-xs sm:text-sm font-medium rounded-md border border-[#d0d7de] bg-white hover:bg-[#f6f8fa] text-[#1f2328] disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 10h-10a8 8 0 00-8 8v2M21 10l-6 6m6-6l-6-6"/></svg>
+                        <span>Redo</span>
+                    </button>
+
+                    <div class="h-5 w-px bg-[#d0d7de] mx-0.5 hidden sm:block"></div>
+
+                    <button id="mode-interact" onclick="setMode('interact')" class="tool-btn px-3 py-1.5 text-xs sm:text-sm font-medium rounded-md border flex items-center gap-1.5">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 15l-2 5L9 9l11 4-5 2zm0 0l5 5M7.188 2.239l.777 2.897M5.136 7.965l-2.898-.777M13.95 4.05l-2.122 2.122m-5.657 5.656l-2.12 2.122"/></svg>
+                        <span>Geser & Lengkungkan</span>
+                    </button>
+                    <button id="mode-add-node" onclick="setMode('add-node')" class="tool-btn px-3 py-1.5 text-xs sm:text-sm font-medium rounded-md border flex items-center gap-1.5">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v3m0 0v3m0-3h3m-3 0H9m12 0a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        <span>+ Simpul</span>
+                    </button>
+                    <button id="mode-add-edge" onclick="setMode('add-edge')" class="tool-btn px-3 py-1.5 text-xs sm:text-sm font-medium rounded-md border flex items-center gap-1.5">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/></svg>
+                        <span>+ Sambung Edge</span>
+                    </button>
+                    <button id="mode-weight" onclick="setMode('weight')" class="tool-btn px-3 py-1.5 text-xs sm:text-sm font-medium rounded-md border flex items-center gap-1.5">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z"/></svg>
+                        <span>Atur Bobot</span>
+                    </button>
+                    <button id="mode-delete" onclick="setMode('delete')" class="tool-btn px-3 py-1.5 text-xs sm:text-sm font-medium rounded-md border flex items-center gap-1.5">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                        <span>Hapus</span>
+                    </button>
+                </div>
+
+                <!-- Edge Options & Reset -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <label class="inline-flex items-center gap-1.5 text-xs font-medium text-[#1f2328] bg-[#f6f8fa] px-2.5 py-1.5 rounded-md border border-[#d0d7de] cursor-pointer select-none">
+                        <input type="checkbox" id="directed-toggle" onchange="toggleDirected()" class="rounded text-[#0969da]">
+                        <span>Berarah (Digraph)</span>
+                    </label>
+                    <label class="inline-flex items-center gap-1.5 text-xs font-medium text-[#1f2328] bg-[#f6f8fa] px-2.5 py-1.5 rounded-md border border-[#d0d7de] cursor-pointer select-none" title="Tempelkan simpul ke grid 32px">
+                        <input type="checkbox" id="snap-grid-toggle" onchange="toggleSnapGrid()" class="rounded text-[#0969da]">
+                        <span>Snap Grid</span>
+                    </label>
+                    <select id="layout-select" onchange="applyLayout(this.value); this.value='';" class="px-2 py-1.5 text-xs font-medium bg-[#f6f8fa] hover:bg-[#eef1f4] text-[#1f2328] border border-[#d0d7de] rounded-md cursor-pointer focus:outline-none">
+                        <option value="">Tata Letak...</option>
+                        <option value="circular">Melingkar (Circular)</option>
+                        <option value="grid">Grid Rapi</option>
+                        <option value="force">Force-Directed</option>
+                    </select>
+                    <button onclick="resetZoom()" title="Reset Zoom & Pan" class="px-2.5 py-1.5 text-xs font-medium bg-[#f6f8fa] hover:bg-[#eef1f4] text-[#1f2328] border border-[#d0d7de] rounded-md transition">
+                        Reset View
+                    </button>
+                    <button onclick="straightenAllEdges()" title="Luruskan kembali semua edge" class="px-2.5 py-1.5 text-xs font-medium bg-[#f6f8fa] hover:bg-[#eef1f4] text-[#1f2328] border border-[#d0d7de] rounded-md transition">
+                        Luruskan Edge
+                    </button>
+                    <button onclick="clearCanvas()" class="px-2.5 py-1.5 text-xs font-medium bg-[#ffebe9] hover:bg-[#ffd8d3] text-[#cf222e] border border-[#ff818266] rounded-md transition">
+                        Bersihkan
+                    </button>
+                </div>
+            </div>
+
+            <!-- Helper Contextual Banner -->
+            <div id="helper-banner" class="coding-hide bg-[#ddf4ff] border border-[#54aeff66] text-[#0969da] px-3.5 py-2 rounded-lg text-xs flex items-center justify-between gap-2">
+                <span id="helper-text">
+                    <strong>Tips:</strong> <em>Double-click</em> simpul untuk mengedit namanya, seret <strong>titik kontrol putih</strong> untuk melengkungkan sisi, atau klik sisi untuk mengatur bobot opsional. Copy/PNG/SVG otomatis berlatar belakang transparan.
+                </span>
+                <span id="selected-indicator" class="mono font-semibold hidden bg-white px-2 py-0.5 rounded border border-[#54aeff66]"></span>
+            </div>
+
+            <!-- SVG Canvas Card -->
+            <div id="canvas-card" class="bg-white border border-[#d0d7de] rounded-lg shadow-2xs overflow-hidden flex flex-col">
+                <!-- Live Planarity Status Bar -->
+                <div id="planarity-bar" class="px-4 py-2.5 border-b border-[#d0d7de] flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm font-medium bg-[#f6f8fa] text-[#57606a]">
+                    <div class="flex items-center gap-2">
+                        <span id="planarity-dot" class="w-2.5 h-2.5 rounded-full bg-[#656d76]"></span>
+                        <span id="planarity-status">Kanvas Kosong — Klik kanvas untuk menambah simpul atau pilih Preset</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span id="weight-sum-badge" class="mono text-xs px-2 py-0.5 rounded bg-white/80 border border-[#d0d7de] text-[#1f2328] font-semibold">
+                            Total Bobot: -
+                        </span>
+                        <span id="crossing-badge" class="mono text-xs px-2 py-0.5 rounded bg-white/80 border border-[#d0d7de] font-semibold">
+                            Perpotongan: 0
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Responsive SVG Viewport -->
+                <div id="canvas-container" class="w-full h-[460px] sm:h-[540px] relative bg-white select-none">
+                    <svg id="graph-svg" viewBox="0 0 860 540" class="w-full h-full block touch-none">
+                        <defs>
+                            <pattern id="subtle-grid" width="32" height="32" patternUnits="userSpaceOnUse">
+                                <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#f0f3f6" stroke-width="1"/>
+                            </pattern>
+                            <marker id="arrow-normal" viewBox="0 0 10 10" refX="21" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                                <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#1f2328" />
+                            </marker>
+                            <marker id="arrow-crossing" viewBox="0 0 10 10" refX="21" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                                <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#cf222e" />
+                            </marker>
+                            <marker id="arrow-loop" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                                <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#1f2328" />
+                            </marker>
+                        </defs>
+
+                        <rect id="bg-rect" width="860" height="540" fill="url(#subtle-grid)" />
+                        <g id="guides-layer"></g>
+                        <g id="edges-layer"></g>
+                        <g id="crossings-layer"></g>
+                        <g id="handles-layer"></g>
+                        <g id="weights-layer"></g>
+                        <g id="nodes-layer"></g>
+                    </svg>
+
+                    <!-- Floating Node Name Editor Popover -->
+                    <div id="node-name-popover" class="hidden absolute z-30 bg-white border border-[#d0d7de] rounded-lg shadow-lg p-2.5 w-48" style="left: 20px; top: 20px;">
+                        <div class="flex items-center justify-between mb-1.5">
+                            <span class="text-[11px] font-bold mono text-[#1f2328]">Nama Simpul</span>
+                            <button onclick="closeNodeNamePopover()" class="text-xs text-[#656d76] hover:text-[#1f2328] px-1">✕</button>
+                        </div>
+                        <form onsubmit="saveNodeNameFromPopover(event)" class="flex items-center gap-1.5">
+                            <input id="node-name-input" type="text" maxlength="10" required class="w-full px-2 py-1 text-xs mono border border-[#d0d7de] rounded focus:outline-none focus:border-[#0969da]" />
+                            <button type="submit" class="px-2.5 py-1 text-xs font-semibold bg-[#0969da] hover:bg-[#0860ca] text-white rounded">
+                                OK
+                            </button>
+                        </form>
+                    </div>
+
+                    <!-- Floating Weight Editor Popover -->
+                    <div id="weight-popover" class="hidden absolute z-30 bg-white border border-[#d0d7de] rounded-lg shadow-lg p-2.5 w-48" style="left: 20px; top: 20px;">
+                        <div class="flex items-center justify-between mb-1">
+                            <span id="weight-popover-title" class="text-[11px] font-bold mono text-[#1f2328]">Bobot Sisi</span>
+                            <button onclick="closeWeightPopover()" class="text-xs text-[#656d76] hover:text-[#1f2328] px-1">✕</button>
+                        </div>
+                        <p class="text-[10px] text-[#656d76] mb-1.5">Kosongkan bila tanpa bobot</p>
+                        <form onsubmit="saveWeightFromPopover(event)" class="flex items-center gap-1.5">
+                            <input id="weight-input" type="number" step="any" placeholder="tanpa bobot" class="w-full px-2 py-1 text-xs mono border border-[#d0d7de] rounded focus:outline-none focus:border-[#0969da]" />
+                            <button type="submit" class="px-2.5 py-1 text-xs font-semibold bg-[#0969da] hover:bg-[#0860ca] text-white rounded">
+                                OK
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Live Coding (Python / C++) & Terminal Panel -->
+            <div id="code-panel" class="bg-white border border-[#d0d7de] rounded-lg shadow-sm overflow-hidden flex flex-col">
+                <div class="px-3 py-2 bg-[#f6f8fa] border-b border-[#d0d7de] flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                        <span id="code-file-tab" class="px-2.5 py-1 text-xs font-semibold mono bg-white border border-[#d0d7de] rounded-t text-[#1f2328] flex items-center gap-1.5">
+                            <span id="code-lang-dot" class="w-2 h-2 rounded-full bg-[#3572A5]"></span>
+                            <span id="code-filename">main.py</span>
+                        </span>
+                        <select id="code-lang-select" onchange="switchCodeLang(this.value)" class="px-2 py-1 text-xs font-semibold bg-white border border-[#d0d7de] rounded text-[#0969da] cursor-pointer focus:outline-none">
+                            <option value="python">Python 3</option>
+                            <option value="cpp">C++ (g++)</option>
+                        </select>
+                        <label class="inline-flex items-center gap-1 text-[11px] text-[#57606a] cursor-pointer select-none">
+                            <input type="checkbox" id="auto-run-code" checked class="rounded text-[#0969da]">
+                            <span>Auto-Run</span>
+                        </label>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <button onclick="loadCodeSample()" class="px-2.5 py-1 text-xs font-medium bg-white hover:bg-[#eef1f4] text-[#1f2328] border border-[#d0d7de] rounded transition">
+                            Contoh Kode
+                        </button>
+                        <button onclick="runCodeToGraph()" title="Jalankan Kode (Ctrl+Enter)" class="px-3 py-1 text-xs font-semibold bg-[#1a7f37] hover:bg-[#15692c] text-white rounded transition flex items-center gap-1">
+                            ▶ Run (Ctrl+Enter)
+                        </button>
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-[#d0d7de] flex-1">
+                    <div class="flex flex-col flex-1">
+                        <div class="px-3 py-1 bg-[#f6f8fa] border-b border-[#d0d7de] text-[10px] mono text-[#656d76] flex justify-between">
+                            <span id="code-hint">Python: graph = {'A':['B','C']}, add_node(), add_edge(), print()</span>
+                        </div>
+                        <div class="flex flex-1 relative overflow-hidden">
+                            <pre id="code-gutter" class="py-3 px-2 text-xs mono text-right select-none bg-[#f6f8fa] text-[#8c959f] border-r border-[#d0d7de] leading-relaxed overflow-hidden m-0 min-w-[36px]">1</pre>
+                            <textarea id="code-editor" spellcheck="false" rows="9" class="w-full p-3 text-xs mono bg-[#ffffff] text-[#1f2328] focus:outline-none resize-y leading-relaxed" placeholder="Ketik kode Python atau C++ dari 0 di sini..."></textarea>
+                        </div>
+                    </div>
+                    <div id="terminal-pane" class="flex flex-col bg-[#0d1117] text-[#e6edf3]">
+                        <div class="px-3 py-1 bg-[#161b22] border-b border-[#30363d] text-[10px] mono text-[#8b949e] flex justify-between items-center">
+                            <span>TERMINAL (stdout / stderr)</span>
+                            <button onclick="clearTerminal()" class="text-[#8b949e] hover:text-white">Clear</button>
+                        </div>
+                        <pre id="code-terminal" class="p-3 text-xs mono overflow-auto flex-1 max-h-[210px] min-h-[120px] whitespace-pre-wrap leading-relaxed text-[#7ee787]">Siap. Ketik kode untuk generate graf & melihat output terminal.</pre>
+                        <div class="border-t border-[#30363d] bg-[#161b22] p-2">
+                            <div class="text-[10px] mono text-[#8b949e] mb-1">STDIN (Input Program)</div>
+                            <textarea id="code-stdin" rows="2" spellcheck="false" class="w-full p-1.5 text-xs mono bg-[#0d1117] text-[#e6edf3] border border-[#30363d] rounded focus:outline-none focus:border-[#58a6ff] resize-none" placeholder="Opsional: masukkan input cin / input() di sini..."></textarea>
+                        </div>
+                    </div>
+                </div>
+                <div id="vscode-status-bar" class="px-3 py-1 bg-[#0969da] text-white text-[11px] mono flex items-center justify-between">
+                    <span id="backend-status">Backend: Memeriksa server...</span>
+                    <span id="cursor-pos">Ln 1, Col 1</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Column: Live Graph Analytics Panel (4 cols) -->
+        <div class="coding-hide lg:col-span-4 flex flex-col gap-4">
+            
+            <!-- 1. Core Metrics & Euler Formula -->
+            <div class="bg-white border border-[#d0d7de] rounded-lg p-4 shadow-2xs">
+                <div class="flex items-center justify-between mb-3">
+                    <h2 class="text-xs font-bold uppercase tracking-wider text-[#656d76]">
+                        Analitik Graf Real-Time
+                    </h2>
+                    <span id="graph-type-badge" class="mono text-[11px] px-2 py-0.5 rounded-full bg-[#f6f8fa] border border-[#d0d7de] text-[#57606a]">
+                        Graf Sederhana
+                    </span>
+                </div>
+
+                <div class="grid grid-cols-3 gap-2 text-center mb-3">
+                    <div class="p-2.5 rounded-md bg-[#f6f8fa] border border-[#d0d7de]">
+                        <div class="text-[11px] text-[#656d76] font-medium">Simpul (n)</div>
+                        <div id="metric-n" class="text-xl font-bold mono text-[#1f2328]">0</div>
+                    </div>
+                    <div class="p-2.5 rounded-md bg-[#f6f8fa] border border-[#d0d7de]">
+                        <div class="text-[11px] text-[#656d76] font-medium">Sisi (e)</div>
+                        <div id="metric-e" class="text-xl font-bold mono text-[#1f2328]">0</div>
+                    </div>
+                    <div class="p-2.5 rounded-md bg-[#f6f8fa] border border-[#d0d7de]">
+                        <div class="text-[11px] text-[#656d76] font-medium">Komponen</div>
+                        <div id="metric-comp" class="text-xl font-bold mono text-[#0969da]">0</div>
+                    </div>
+                </div>
+
+                <div id="euler-card" class="p-3 rounded-md bg-[#f6f8fa] border border-[#d0d7de] space-y-1.5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-semibold text-[#1f2328]">Rumus Euler (n - e + f = 2)</span>
+                        <span id="euler-f-badge" class="mono text-xs font-bold text-[#0969da]">f = -</span>
+                    </div>
+                    <p id="euler-detail" class="text-xs text-[#57606a] leading-relaxed">
+                        Menghitung wilayah bidang datar...
+                    </p>
+                    <div class="pt-1.5 border-t border-[#d0d7de] flex items-center justify-between text-[11px]">
+                        <span class="text-[#656d76]">Ketidaksamaan Euler (e ≤ 3n - 6):</span>
+                        <span id="euler-ineq" class="mono font-semibold text-[#1f2328]">-</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. Eulerian Path & Circuit Analyzer -->
+            <div class="bg-white border border-[#d0d7de] rounded-lg p-4 shadow-2xs">
+                <h2 class="text-xs font-bold uppercase tracking-wider text-[#656d76] mb-2.5">
+                    Lintasan & Sirkuit Euler
+                </h2>
+                <div id="eulerian-status-box" class="p-3 rounded-md bg-[#f6f8fa] border border-[#d0d7de] space-y-1.5">
+                    <div id="eulerian-title" class="text-xs sm:text-sm font-bold text-[#1f2328]">
+                        -
+                    </div>
+                    <p id="eulerian-desc" class="text-xs text-[#57606a] leading-relaxed">
+                        -
+                    </p>
+                    <div class="pt-1 text-[11px] mono text-[#424a53]">
+                        Total Derajat ∑d(v) = <span id="total-degree" class="font-bold">0</span> (2|E|)
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2.5 Graph Algorithm Simulator -->
+            <div class="bg-white border border-[#d0d7de] rounded-lg p-4 shadow-2xs">
+                <div class="flex items-center justify-between mb-2.5">
+                    <h2 class="text-xs font-bold uppercase tracking-wider text-[#656d76]">
+                        Simulasi Algoritma Graf
+                    </h2>
+                    <button onclick="resetAlgoHighlight()" class="text-[11px] text-[#0969da] hover:underline font-medium">Reset Warna</button>
+                </div>
+                <div class="grid grid-cols-3 gap-1.5 mb-2">
+                    <select id="algo-select" class="col-span-3 px-2 py-1.5 text-xs font-medium bg-[#f6f8fa] border border-[#d0d7de] rounded-md focus:outline-none">
+                        <option value="bfs">BFS (Breadth-First Search)</option>
+                        <option value="dfs">DFS (Depth-First Search)</option>
+                        <option value="dijkstra">Dijkstra (Jalur Terpendek)</option>
+                        <option value="kruskal">Kruskal (Minimum Spanning Tree)</option>
+                        <option value="coloring">Pewarnaan Graf (Greedy) & Bipartit</option>
+                    </select>
+                    <select id="algo-start" class="px-2 py-1 text-xs bg-white border border-[#d0d7de] rounded-md focus:outline-none" title="Simpul Awal">
+                        <option value="">Awal...</option>
+                    </select>
+                    <select id="algo-end" class="px-2 py-1 text-xs bg-white border border-[#d0d7de] rounded-md focus:outline-none" title="Simpul Tujuan (Dijkstra)">
+                        <option value="">Tujuan...</option>
+                    </select>
+                    <button onclick="runSelectedAlgorithm()" class="px-2.5 py-1 text-xs font-semibold bg-[#0969da] hover:bg-[#0860ca] text-white rounded-md transition">
+                        Jalankan
+                    </button>
+                </div>
+                <div id="algo-output" class="p-2.5 rounded-md bg-[#f6f8fa] border border-[#d0d7de] text-xs text-[#57606a] mono leading-relaxed min-h-[48px]">
+                    Pilih algoritma dan klik Jalankan untuk melihat simulasi.
+                </div>
+            </div>
+
+            <!-- 3. Degree Table / Adjacency Matrix Toggle -->
+            <div class="bg-white border border-[#d0d7de] rounded-lg p-4 shadow-2xs flex-1 flex flex-col">
+                <div class="flex items-center justify-between mb-3">
+                    <h2 class="text-xs font-bold uppercase tracking-wider text-[#656d76]">
+                        Representasi Graf
+                    </h2>
+                    <div class="inline-flex rounded-md border border-[#d0d7de] bg-[#f6f8fa] p-0.5">
+                        <button id="tab-degree" onclick="setRepTab('degree')" class="px-2.5 py-1 text-xs font-medium rounded bg-white text-[#1f2328] shadow-2xs">
+                            Tabel Derajat
+                        </button>
+                        <button id="tab-matrix" onclick="setRepTab('matrix')" class="px-2.5 py-1 text-xs font-medium rounded text-[#57606a] hover:text-[#1f2328]">
+                            Matriks Ketetanggaan
+                        </button>
+                    </div>
+                </div>
+
+                <div id="rep-degree" class="overflow-y-auto max-h-[230px] border border-[#d0d7de] rounded-md">
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead class="bg-[#f6f8fa] border-b border-[#d0d7de] sticky top-0">
+                            <tr>
+                                <th class="py-2 px-3 font-semibold text-[#57606a]">Simpul</th>
+                                <th id="deg-col-header" class="py-2 px-3 font-semibold text-[#57606a]">Derajat d(v)</th>
+                                <th class="py-2 px-3 font-semibold text-[#57606a]">Paritas</th>
+                            </tr>
+                        </thead>
+                        <tbody id="degree-table-body" class="divide-y divide-[#d0d7de] mono">
+                        </tbody>
+                    </table>
+                </div>
+
+                <div id="rep-matrix" class="hidden overflow-auto max-h-[230px] border border-[#d0d7de] rounded-md p-2 bg-[#f6f8fa]">
+                    <div id="matrix-container" class="mono text-xs"></div>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <script src="app.js"></script>
+</body>
+</html>
