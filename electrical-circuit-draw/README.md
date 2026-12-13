@@ -68,7 +68,12 @@ Untuk memenuhi materi kuliah analisis rangkaian listrik tingkat sarjana, aplikas
 - Penulisan label, nilai besaran, maupun anotasi bebas mendukung format LaTeX dengan penanda `$...$`.
 - Simbol satuan fisika seperti $\Omega$, $\mu\text{F}$, $\text{mH}$, subskrip $V_{in}$, $I_{total}$, hingga persamaan diferensial awal dirender langsung secara vektor pada kanvas sehingga tampak jernih dan tidak mengalami distorsi saat diekspor.
 
-### 9. Penyalinan Cepat ke Dokumen (Word dan Docs)
+### 9. Impor Gambar Referensi (Bantuan Coret-Coretan)
+- Kamu dapat mengimpor gambar soal dari buku, tangkapan layar PDF, atau foto catatan langsung ke kanvas melalui tombol **Impor Gambar**, menyeret berkas gambar ke kanvas (*drag and drop*), atau menempelkannya langsung dari papan klip dengan pintasan `Ctrl + V`.
+- Gambar bersifat murni sebagai referensi visual di lapisan paling belakang (*background layer*) dan tidak akan dibaca ataupun dihitung oleh mesin simulasi rangkaian.
+- Melalui panel properti, gambar dapat diatur tingkat transparansinya (*opacity*), diubah ukurannya baik dengan menggeser sudut gambar maupun melalui pengatur skala, diputar $90^\circ$, serta dikunci posisinya (*Lock*) agar tidak ikut tergeser saat kamu menggambar kawat dan komponen di atasnya.
+
+### 10. Penyalinan Cepat ke Dokumen (Word dan Docs)
 - **Salin Diagram**: Tombol *Salin Diagram ke Word* menyalin gambar diagram rangkaian format PNG beresolusi tinggi (2x crisp retina) ke clipboard sistem dalam batas gambar yang terpotong otomatis (*auto-crop*). Cukup tekan `Ctrl + V` pada dokumen tugas Microsoft Word atau Google Docs.
 - **Salin Analisis**: Teks rangkuman data komponen, perumusan hukum Kirchhoff I & II, dan pembacaan instrumen ukur dapat disalin langsung ke lembar kerja laporan.
 - **Unduh PNG**: Berkas gambar diagram dapat diunduh ke media penyimpanan komputer.
@@ -86,13 +91,14 @@ Untuk memenuhi materi kuliah analisis rangkaian listrik tingkat sarjana, aplikas
 | **Tombol Panah** | Menggeser posisi komponen terpilih langkah demi langkah di atas kisi grid |
 | **Scroll Mouse** | Memperbesar atau memperkecil tampilan area kerja kanvas (Zoom In / Zoom Out) |
 | **Klik Ganda Saklar** | Membuka atau menutup saklar secara langsung |
+| **`Ctrl + V`** | Menempelkan gambar tangkapan layar dari papan klip ke kanvas sebagai referensi |
 | **`Ctrl + Z` / `Ctrl + Y`** | Membatalkan (Undo) atau mengulangi (Redo) tindakan pengeditan |
 
 ---
 
 ## Menjalankan Aplikasi
 
-Aplikasi ini tidak memerlukan instalasi perangkat lunak tambahan maupun runtime khusus:
+Kamu dapat langsung mengakses versi daring aplikasi ini melalui Netlify di [coret-coret-ranglis.netlify.app](https://coret-coret-ranglis.netlify.app), atau menjalankannya secara lokal tanpa instalasi perangkat lunak tambahan:
 
 1. Unduh atau clone repositori ini:
    ```bash
@@ -128,6 +134,7 @@ electrical-circuit-draw/
 │   │   ├── presets.js           # Contoh rangkaian kuliah (Kirchhoff 2-Loop, Divider, Wheatstone, Proteus Meters, Op-Amp)
 │   │   └── clipboard-helper.js  # Utilitas penyalinan diagram dan teks ke papan klip
 │   └── index.html               # Halaman utama aplikasi dan panel inspeksi
+├── netlify.toml                 # Konfigurasi direktori publikasi Netlify (`src`)
 └── README.md                    # Dokumentasi panduan penggunaan proyek
 ```
 

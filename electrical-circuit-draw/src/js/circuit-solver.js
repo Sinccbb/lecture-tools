@@ -67,7 +67,7 @@ class CircuitSolver {
     const terminalMap = new Map(); // key: elementId_termName -> terminal object
 
     for (const el of elements) {
-      if (['text', 'current_arrow', 'mesh_loop', 'polarity'].includes(el.type)) continue;
+      if (['text', 'image', 'current_arrow', 'mesh_loop', 'polarity'].includes(el.type)) continue;
       const terms = circuitInstance.getTerminals(el);
       for (const t of terms) {
         terminals.push(t);
@@ -139,7 +139,7 @@ class CircuitSolver {
         if (Math.hypot(t.x - w.x2, t.y - w.y2) <= 16) union(p2Id, t.id);
       }
 
-      // Hubungkan percabangan kawat dengan kawat lain (junction wire-to-wire <= 12px)
+      // Hubungkan percabangan kawat dengan kawat lain (ujung-ke-ujung <= 12px atau T-junction <= 8px)
       for (let j = idx + 1; j < wires.length; j++) {
         const w2 = wires[j];
         const w2_p1 = `wire_${j}_p1`;
@@ -149,6 +149,16 @@ class CircuitSolver {
         if (Math.hypot(w.x1 - w2.x2, w.y1 - w2.y2) <= 12) union(p1Id, w2_p2);
         if (Math.hypot(w.x2 - w2.x1, w.y2 - w2.y1) <= 12) union(p2Id, w2_p1);
         if (Math.hypot(w.x2 - w2.x2, w.y2 - w2.y2) <= 12) union(p2Id, w2_p2);
+
+        // Deteksi T-junction (ujung kawat menempel di tengah badan kawat lurus lain)
+        if (!w2.curved) {
+          if (this.distToSeg({ x: w.x1, y: w.y1 }, { x: w2.x1, y: w2.y1 }, { x: w2.x2, y: w2.y2 }) <= 4) union(p1Id, w2_p1);
+          if (this.distToSeg({ x: w.x2, y: w.y2 }, { x: w2.x1, y: w2.y1 }, { x: w2.x2, y: w2.y2 }) <= 4) union(p2Id, w2_p1);
+        }
+        if (!w.curved) {
+          if (this.distToSeg({ x: w2.x1, y: w2.y1 }, { x: w.x1, y: w.y1 }, { x: w.x2, y: w.y2 }) <= 4) union(w2_p1, p1Id);
+          if (this.distToSeg({ x: w2.x2, y: w2.y2 }, { x: w.x1, y: w.y1 }, { x: w.x2, y: w.y2 }) <= 4) union(w2_p2, p1Id);
+        }
       }
     }
 
@@ -156,17 +166,21 @@ class CircuitSolver {
     const rootToNodeIndex = new Map();
     let nodeCount = 0;
 
-    // Cari terminal ground untuk dijadikan simpul acuan (0 V)
+    // Gabungkan semua terminal ground menjadi satu simpul acuan (0 V)
     let groundRoot = null;
     for (const el of elements) {
       if (el.type === 'ground') {
         const terms = circuitInstance.getTerminals(el);
         if (terms.length > 0) {
-          groundRoot = find(terms[0].id);
-          break;
+          if (!groundRoot) {
+            groundRoot = find(terms[0].id);
+          } else {
+            union(groundRoot, terms[0].id);
+          }
         }
       }
     }
+    if (groundRoot) groundRoot = find(groundRoot);
 
     // Jika ada ground, pastikan ia mendapatkan index 0
     if (groundRoot) {
@@ -226,6 +240,16 @@ class CircuitSolver {
       } else if (el.type === 'dc_ammeter' || el.type === 'ac_ammeter') {
         if (terms.length >= 2) {
           // Ammeter Proteus ideal = drop 0 V (seri)
+          vSources.push({
+            el,
+            nodePos: getNodeOfTerminal(terms[0].id),
+            nodeNeg: getNodeOfTerminal(terms[1].id),
+            value: 0
+          });
+        }
+      } else if (el.type === 'multimeter' && (el.meterMode || 'voltage_dc') === 'current_dc') {
+        if (terms.length >= 2) {
+          // Multimeter mode Amperemeter DC = drop 0 V (seri)
           vSources.push({
             el,
             nodePos: getNodeOfTerminal(terms[0].id),
@@ -328,9 +352,11 @@ class CircuitSolver {
           const g = 1e-7;
           this.addConductance(A, n1, n2, g);
         } else if (mode === 'resistance') {
-          // Mode Ohmmeter: injeksi arus uji kecil 1 mA jika rangkaian pasif
+          // Mode Ohmmeter: injeksi arus uji 1 mA untuk mengukur resistansi ekuivalen
           const g = 1e-8;
           this.addConductance(A, n1, n2, g);
+          if (n1 !== 0) z[nIdx(n1)] += 1e-3;
+          if (n2 !== 0) z[nIdx(n2)] -= 1e-3;
         }
       } else if (el.type === 'switch') {
         const isClosed = el.closed || el.state === 'closed' || el.value === 'Closed';
@@ -368,6 +394,11 @@ class CircuitSolver {
       }
     }
 
+    // Tambahkan GMIN kecil (1e-12 S) ke ground pada setiap simpul non-acuan agar simpul mengambang (unconnected) tidak membuat matriks singular
+    for (let i = 0; i < nonRefNodes; i++) {
+      A[i][i] += 1e-12;
+    }
+
     // 4. Selesaikan SPL A * x = z dengan Eliminasi Gauss (Partial Pivoting)
     const sol = this.solveLinearSystem(A, z);
     if (!sol) {
@@ -402,7 +433,9 @@ class CircuitSolver {
         if (el.type === 'resistor') {
           const rVal = Math.max(1e-4, this.parseValue(el.value, 10));
           branchCurrent = vDrop / rVal;
-        } else if (el.type === 'vsource_dc' || el.type === 'vcvs') {
+        } else if (el.type === 'inductor') {
+          branchCurrent = vDrop / 0.001;
+        } else if (el.type === 'vsource_dc' || el.type === 'vsource_ac' || el.type === 'vcvs') {
           const matched = vSources.find(v => v.el.id === el.id);
           branchCurrent = matched ? matched.current : 0;
         } else if (el.type === 'switch') {
@@ -452,10 +485,11 @@ class CircuitSolver {
           } else if (mode === 'current_dc') {
             const matched = vSources.find(v => v.el.id === el.id);
             const cur = matched ? matched.current : 0;
+            branchCurrent = cur;
             el.displayReading = this.formatMeasurement(cur, 'A');
           } else if (mode === 'resistance') {
-            const rVal = Math.abs(branchCurrent) > 1e-9 ? Math.abs(vDrop / branchCurrent) : Infinity;
-            el.displayReading = isFinite(rVal) ? this.formatMeasurement(rVal, 'Ω') : 'O.L';
+            const rVal = Math.abs(vDrop) / 1e-3;
+            el.displayReading = (isFinite(rVal) && rVal < 1e8) ? this.formatMeasurement(rVal, 'Ω') : 'O.L';
           }
         }
 
@@ -663,6 +697,14 @@ class CircuitSolver {
     }
   }
 
+  static distToSeg(p, v, w) {
+    const l2 = (v.x - w.x) ** 2 + (v.y - w.y) ** 2;
+    if (l2 === 0) return Math.hypot(p.x - v.x, p.y - v.y);
+    let t = ((p.x - v.x) * (w.x - v.x) + (p.y - v.y) * (w.y - v.y)) / l2;
+    t = Math.max(0, Math.min(1, t));
+    return Math.hypot(p.x - (v.x + t * (w.x - v.x)), p.y - (v.y + t * (w.y - v.y)));
+  }
+
   static addConductance(A, n1, n2, g) {
     const idx1 = n1 - 1;
     const idx2 = n2 - 1;
@@ -733,7 +775,7 @@ class CircuitSolver {
     let prefix = '';
     let scaled = num;
 
-    if (abs === 0) {
+    if (abs < 1e-9) {
       return `0.00 ${unit}`.trim();
     } else if (abs >= 1e6) {
       scaled = num / 1e6;

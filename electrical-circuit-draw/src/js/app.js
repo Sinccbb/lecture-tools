@@ -32,6 +32,21 @@ document.addEventListener('DOMContentLoaded', () => {
   const propTextSize = document.getElementById('prop-text-size');
   const propTextColor = document.getElementById('prop-text-color');
 
+  // Reference Image UI Elements
+  const btnImportImage = document.getElementById('btn-import-image');
+  const importImageInput = document.getElementById('import-image-input');
+  const propImageGroup = document.getElementById('prop-image-group');
+  const propImageOpacity = document.getElementById('prop-image-opacity');
+  const propImageOpacityVal = document.getElementById('prop-image-opacity-val');
+  const propImageScale = document.getElementById('prop-image-scale');
+  const propImageScaleVal = document.getElementById('prop-image-scale-val');
+  const btnImageLock = document.getElementById('btn-image-lock');
+  const propImageLockIcon = document.getElementById('prop-image-lock-icon');
+  const propImageLockText = document.getElementById('prop-image-lock-text');
+  const btnImageRotate = document.getElementById('btn-image-rotate');
+  const btnImageResetSize = document.getElementById('btn-image-reset-size');
+  const btnImageDelete = document.getElementById('btn-image-delete');
+
   // Switch & Multimeter & Simulation UI Elements
   const btnToggleSim = document.getElementById('btn-toggle-sim');
   const simBtnIcon = document.getElementById('sim-btn-icon');
@@ -100,6 +115,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (propMultimeterGroup) propMultimeterGroup.style.display = 'none';
       if (propInstrumentGroup) propInstrumentGroup.style.display = 'none';
       if (propLabelPosGroup) propLabelPosGroup.style.display = 'none';
+      if (propImageGroup) propImageGroup.style.display = 'none';
 
       if (wire.curved && propCurveGroup && propCurve) {
         propCurveGroup.style.display = 'block';
@@ -114,7 +130,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 2. Jika yang dipilih adalah Elemen Teks Bebas / LaTeX
     const el = selected.item;
-    if (el.type === 'text') {
+    if (el.type === 'image') {
       if (propLabelGroup) propLabelGroup.style.display = 'none';
       if (propValueGroup) propValueGroup.style.display = 'none';
       if (propDirGroup) propDirGroup.style.display = 'none';
@@ -124,6 +140,37 @@ document.addEventListener('DOMContentLoaded', () => {
       if (propMultimeterGroup) propMultimeterGroup.style.display = 'none';
       if (propInstrumentGroup) propInstrumentGroup.style.display = 'none';
       if (propLabelPosGroup) propLabelPosGroup.style.display = 'none';
+      if (propTextGroup) propTextGroup.style.display = 'none';
+
+      if (propImageGroup) {
+        propImageGroup.style.display = 'block';
+        const opPct = Math.round(((el.opacity !== undefined) ? el.opacity : 0.85) * 100);
+        if (propImageOpacity) propImageOpacity.value = opPct;
+        if (propImageOpacityVal) propImageOpacityVal.textContent = opPct + '%';
+
+        const scalePct = Math.round((el.scaleFactor || 1) * 100);
+        if (propImageScale) propImageScale.value = scalePct;
+        if (propImageScaleVal) propImageScaleVal.textContent = scalePct + '%';
+
+        const isLocked = !!el.locked;
+        if (propImageLockIcon) propImageLockIcon.textContent = isLocked ? '🔒' : '🔓';
+        if (propImageLockText) propImageLockText.textContent = isLocked ? 'Buka Kunci Posisi' : 'Kunci Posisi';
+      }
+      return;
+    }
+
+    if (el.type === 'text') {
+      if (propImageGroup) propImageGroup.style.display = 'none';
+      if (propLabelGroup) propLabelGroup.style.display = 'none';
+      if (propValueGroup) propValueGroup.style.display = 'none';
+      if (propDirGroup) propDirGroup.style.display = 'none';
+      if (propSignGroup) propSignGroup.style.display = 'none';
+      if (propCurveGroup) propCurveGroup.style.display = 'none';
+      if (propSwitchGroup) propSwitchGroup.style.display = 'none';
+      if (propMultimeterGroup) propMultimeterGroup.style.display = 'none';
+      if (propInstrumentGroup) propInstrumentGroup.style.display = 'none';
+      if (propLabelPosGroup) propLabelPosGroup.style.display = 'none';
+      if (propImageGroup) propImageGroup.style.display = 'none';
 
       if (propTextGroup) {
         propTextGroup.style.display = 'block';
@@ -138,6 +185,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // 3. Jika yang dipilih adalah Komponen / Elemen Rangkaian Lainnya
+    if (propImageGroup) propImageGroup.style.display = 'none';
     if (propTextGroup) propTextGroup.style.display = 'none';
     if (propLabelGroup) propLabelGroup.style.display = 'flex';
     if (propLabel) propLabel.value = el.label || '';
@@ -303,7 +351,8 @@ document.addEventListener('DOMContentLoaded', () => {
       document.getElementById('btn-undo'),
       document.getElementById('btn-redo'),
       document.getElementById('btn-delete'),
-      document.getElementById('btn-clear')
+      document.getElementById('btn-clear'),
+      btnImportImage
     ];
     actionBtns.forEach(btn => {
       if (btn) {
@@ -317,7 +366,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const editableInputs = [
       propLabel, propValue, propCurve, propTextContent, propTextSize, propTextColor,
       propLabelOffsetX, propLabelOffsetY, btnPosTop, btnPosBottom, btnPosLeft, btnPosRight,
-      btnPosReset, btnRotateLabel, btnFlipCurve, btnCurveUp, btnCurveDown, propDirection, propSign
+      btnPosReset, btnRotateLabel, btnFlipCurve, btnCurveUp, btnCurveDown, propDirection, propSign,
+      propImageOpacity, propImageScale, btnImageLock, btnImageRotate, btnImageResetSize, btnImageDelete
     ];
     editableInputs.forEach(inp => {
       if (inp) {
@@ -598,6 +648,117 @@ document.addEventListener('DOMContentLoaded', () => {
       circuit.saveState(false);
       circuit.render();
     }
+  });
+
+  // --- IMPOR GAMBAR REFERENSI (UPLOAD, PASTE CTRL+V, & PENGATURAN INSPECTOR) ---
+  function readImageFile(file) {
+    if (!file || !file.type || !file.type.startsWith('image/')) return;
+    if (circuit?.isSimulating) {
+      showToast('Rangkaian terkunci saat simulasi berjalan. Hentikan simulasi (Stop) untuk mengimpor gambar.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      if (circuit) {
+        circuit.importImage(ev.target.result);
+        showToast('Gambar referensi ditambahkan! Geser, ubah transparansi, atau kunci posisi untuk coret-coretan.');
+      }
+    };
+    reader.readAsDataURL(file);
+  }
+
+  btnImportImage?.addEventListener('click', (e) => {
+    e.preventDefault();
+    if (circuit?.isSimulating) {
+      showToast('Rangkaian terkunci saat simulasi berjalan. Hentikan simulasi (Stop) untuk mengimpor gambar.');
+      return;
+    }
+    if (importImageInput) {
+      importImageInput.value = '';
+      importImageInput.click();
+    }
+  });
+
+  importImageInput?.addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (file) readImageFile(file);
+  });
+
+  window.addEventListener('paste', (e) => {
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) {
+      return;
+    }
+    const items = e.clipboardData && e.clipboardData.items;
+    if (!items) return;
+    for (const item of items) {
+      if (item.type && item.type.startsWith('image/')) {
+        const file = item.getAsFile();
+        if (file) {
+          e.preventDefault();
+          readImageFile(file);
+          break;
+        }
+      }
+    }
+  });
+
+  propImageOpacity?.addEventListener('input', () => {
+    if (circuit?.selectedItem?.type === 'element' && circuit.selectedItem.item.type === 'image') {
+      const val = parseInt(propImageOpacity.value, 10) || 85;
+      circuit.selectedItem.item.opacity = val / 100;
+      if (propImageOpacityVal) propImageOpacityVal.textContent = val + '%';
+      circuit.saveState(false);
+      circuit.render();
+    }
+  });
+
+  propImageScale?.addEventListener('input', () => {
+    if (circuit?.selectedItem?.type === 'element' && circuit.selectedItem.item.type === 'image') {
+      const el = circuit.selectedItem.item;
+      const pct = parseInt(propImageScale.value, 10) || 100;
+      const factor = pct / 100;
+      el.scaleFactor = factor;
+      el.width = Math.round((el.baseWidth || el.width) * factor);
+      el.height = Math.round((el.baseHeight || el.height) * factor);
+      if (propImageScaleVal) propImageScaleVal.textContent = pct + '%';
+      circuit.saveState(false);
+      circuit.render();
+    }
+  });
+
+  btnImageLock?.addEventListener('click', (e) => {
+    e.preventDefault();
+    if (circuit?.selectedItem?.type === 'element' && circuit.selectedItem.item.type === 'image') {
+      const el = circuit.selectedItem.item;
+      el.locked = !el.locked;
+      circuit.saveState(false);
+      circuit.render();
+      handleSelectionChange(circuit.selectedItem);
+      showToast(el.locked ? 'Posisi gambar dikunci agar tidak tergeser saat coret-coretan.' : 'Posisi gambar dibuka.');
+    }
+  });
+
+  btnImageRotate?.addEventListener('click', (e) => {
+    e.preventDefault();
+    if (circuit) circuit.rotateSelected();
+  });
+
+  btnImageResetSize?.addEventListener('click', (e) => {
+    e.preventDefault();
+    if (circuit?.selectedItem?.type === 'element' && circuit.selectedItem.item.type === 'image') {
+      const el = circuit.selectedItem.item;
+      el.scaleFactor = 1;
+      el.width = el.baseWidth || el.width;
+      el.height = el.baseHeight || el.height;
+      circuit.saveState();
+      circuit.render();
+      handleSelectionChange(circuit.selectedItem);
+    }
+  });
+
+  btnImageDelete?.addEventListener('click', (e) => {
+    e.preventDefault();
+    if (circuit) circuit.deleteSelected();
   });
 
   // --- TOGGLE SIMULASI RANGKAIAN (MNA DC SOLVER) ---

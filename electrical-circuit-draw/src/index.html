@@ -43,6 +43,10 @@
           <button class="btn-tool tool-text" data-tool="text" title="Tambahkan Teks Bebas / Rumus Matematika LaTeX">
             <span>🔤</span> Teks (LaTeX)
           </button>
+          <button id="btn-import-image" class="btn-tool tool-image" title="Impor Gambar Referensi untuk Bantuan Coret-Coretan (Upload, Drag & Drop, atau Ctrl+V)">
+            <span>🖼️</span> Impor Gambar
+          </button>
+          <input type="file" id="import-image-input" accept="image/*" style="display: none;">
         </div>
       </div>
 
@@ -328,6 +332,32 @@
                 <option value="#7e22ce">Ungu Catatan</option>
               </select>
             </div>
+          </div>
+        </div>
+
+        <!-- Khusus Gambar Referensi (Coret-Coretan) -->
+        <div id="prop-image-group" class="form-group" style="display: none; grid-column: 1 / -1;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+            <label style="font-weight: 600; font-size: 11px; color: var(--text-main);">🖼️ Pengaturan Gambar Referensi (Hanya untuk Coret-Coretan):</label>
+            <span style="font-size: 10px; color: var(--text-muted);">Tidak ikut dihitung simulator</span>
+          </div>
+          <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 8px;">
+            <div style="flex: 1; min-width: 150px;">
+              <label for="prop-image-opacity" style="font-size: 10px;">Transparansi: <strong id="prop-image-opacity-val">85%</strong></label>
+              <input type="range" id="prop-image-opacity" min="10" max="100" step="5" value="85" style="width: 100%;">
+            </div>
+            <div style="flex: 1; min-width: 150px;">
+              <label for="prop-image-scale" style="font-size: 10px;">Ukuran / Skala: <strong id="prop-image-scale-val">100%</strong></label>
+              <input type="range" id="prop-image-scale" min="20" max="300" step="5" value="100" style="width: 100%;">
+            </div>
+          </div>
+          <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center;">
+            <button id="btn-image-lock" class="btn-tool" style="padding: 3px 8px; font-size: 11px;" title="Kunci posisi gambar agar tidak ikut tergeser saat menggambar rangkaian di atasnya">
+              <span id="prop-image-lock-icon">🔓</span> <span id="prop-image-lock-text">Kunci Posisi</span>
+            </button>
+            <button id="btn-image-rotate" class="btn-tool" style="padding: 3px 8px; font-size: 11px;" title="Putar Gambar 90 Derajat (R)">🔄 Putar 90°</button>
+            <button id="btn-image-reset-size" class="btn-tool" style="padding: 3px 8px; font-size: 11px;" title="Kembalikan ke Ukuran Awal">↺ Reset Ukuran</button>
+            <button id="btn-image-delete" class="btn-tool" style="padding: 3px 8px; font-size: 11px; color: #dc2626;" title="Hapus Gambar (Delete)">🗑️ Hapus</button>
           </div>
         </div>
       </div>

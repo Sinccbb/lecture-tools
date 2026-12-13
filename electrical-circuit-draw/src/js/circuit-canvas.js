@@ -72,6 +72,12 @@ class CircuitCanvas {
     this.activeSnapTarget = null;
     this.isDraggingCurveHandle = false;
 
+    // Cache & Resize State untuk Gambar Referensi (Coret-Coretan)
+    this.imageCache = new Map();
+    this.isResizingImage = false;
+    this.resizeCorner = null;
+    this.resizeStart = null;
+
     // Sinkronisasi ukuran canvas internal dengan ukuran tampilan CSS agar tidak gepeng/terdistorsi
     this.handleResize();
     if (typeof window !== 'undefined' && window.addEventListener) {
@@ -263,6 +269,81 @@ class CircuitCanvas {
     if (this.onSelectionChange) this.onSelectionChange(null);
   }
 
+  // --- IMPOR GAMBAR REFERENSI (CORET-CORETAN) ---
+
+  getCachedImage(src) {
+    if (!src) return null;
+    if (this.imageCache.has(src)) {
+      return this.imageCache.get(src);
+    }
+    const img = new Image();
+    img.onload = () => this.render();
+    img.src = src;
+    this.imageCache.set(src, img);
+    return img;
+  }
+
+  importImage(dataUrl, worldX = null, worldY = null) {
+    if (this.isSimulating) {
+      if (this.onBlockedEdit) {
+        this.onBlockedEdit('Rangkaian terkunci saat simulasi berjalan. Hentikan simulasi (Stop) untuk mengimpor gambar.');
+      }
+      return;
+    }
+    if (!dataUrl) return;
+
+    const img = new Image();
+    img.onload = () => {
+      const natW = img.naturalWidth || 300;
+      const natH = img.naturalHeight || 200;
+      const maxDim = 380;
+      let w = natW;
+      let h = natH;
+      if (w > maxDim || h > maxDim) {
+        const ratio = Math.min(maxDim / w, maxDim / h);
+        w = Math.round(w * ratio);
+        h = Math.round(h * ratio);
+      }
+
+      let targetX = worldX;
+      let targetY = worldY;
+      if (targetX === null || targetY === null) {
+        const center = this.screenToWorld(this.canvas.width / 2, this.canvas.height / 2);
+        targetX = this.snap(center.x);
+        targetY = this.snap(center.y);
+      } else {
+        targetX = this.snap(targetX);
+        targetY = this.snap(targetY);
+      }
+
+      const newImg = {
+        id: 'img_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+        type: 'image',
+        x: targetX,
+        y: targetY,
+        width: w,
+        height: h,
+        baseWidth: w,
+        baseHeight: h,
+        scaleFactor: 1,
+        rotation: 0,
+        opacity: 0.85,
+        locked: false,
+        src: dataUrl
+      };
+
+      this.imageCache.set(dataUrl, img);
+      this.elements.push(newImg);
+      this.selectedItem = { type: 'element', item: newImg };
+      this.setTool('select');
+      this.saveState();
+      this.render();
+      if (this.onSelectionChange) this.onSelectionChange(this.selectedItem);
+      if (this.onToolChange) this.onToolChange('select');
+    };
+    img.src = dataUrl;
+  }
+
   // --- TERMINAL PORTS & DYNAMIC WIRE BINDING (DRAW.IO STYLE) ---
 
   getTerminals(el) {
@@ -336,11 +417,12 @@ class CircuitCanvas {
     for (const el of this.elements) {
       if (excludeElementId && el.id === excludeElementId) continue;
       const terms = this.getTerminals(el);
-      for (const t of terms) {
+      for (let i = 0; i < terms.length; i++) {
+        const t = terms[i];
         const d = Math.hypot(t.x - x, t.y - y);
         if (d < minDist) {
           minDist = d;
-          nearest = t;
+          nearest = { ...t, terminalIndex: i };
         }
       }
     }
@@ -458,6 +540,7 @@ class CircuitCanvas {
   }
 
   drawTerminalPorts(ctx) {
+    if (this.isSimulating) return;
     const shouldShow = (
       this.currentTool === 'wire' ||
       this.currentTool === 'curved_wire' ||
@@ -619,14 +702,36 @@ class CircuitCanvas {
           this.selectedItem = hit;
 
           if (hit) {
-            this.isDragging = true;
-            if (hit.type === 'wire_curve_handle') {
+            if (hit.type === 'image_resize_handle') {
+              this.isDragging = true;
+              this.isDraggingCurveHandle = false;
+              this.isResizingImage = true;
+              this.resizeCorner = hit.corner;
+              this.resizeStart = {
+                mouseX: worldPos.x,
+                mouseY: worldPos.y,
+                width: hit.item.width,
+                height: hit.item.height
+              };
+              this.selectedItem = { type: 'element', item: hit.item };
+            } else if (hit.type === 'wire_curve_handle') {
+              this.isDragging = true;
               this.isDraggingCurveHandle = true;
+              this.isResizingImage = false;
             } else if (hit.type === 'wire') {
+              this.isDragging = true;
               this.isDraggingCurveHandle = false;
+              this.isResizingImage = false;
               this.dragOffset = { x: worldPos.x - hit.item.x1, y: worldPos.y - hit.item.y1 };
-            } else {
+            } else if (hit.type === 'element' && hit.item.type === 'image' && hit.item.locked) {
+              // Gambar terkunci: tetap bisa dipilih untuk diatur/dibuka kuncinya, tapi tidak bisa digeser
+              this.isDragging = false;
               this.isDraggingCurveHandle = false;
+              this.isResizingImage = false;
+            } else {
+              this.isDragging = true;
+              this.isDraggingCurveHandle = false;
+              this.isResizingImage = false;
               this.dragOffset = { x: worldPos.x - hit.item.x, y: worldPos.y - hit.item.y };
             }
           } else {
@@ -646,13 +751,13 @@ class CircuitCanvas {
             this.wireStart = { x: snap.x, y: snap.y };
             this.wireStartBinding = snap.terminal ? {
               elementId: snap.terminal.elementId,
-              terminalIndex: snap.terminal.name === 't2' ? 1 : 0
+              terminalIndex: snap.terminal.terminalIndex !== undefined ? snap.terminal.terminalIndex : (snap.terminal.name === 't2' ? 1 : 0)
             } : null;
           } else {
             if (this.wireStart.x !== snap.x || this.wireStart.y !== snap.y) {
               const endBinding = snap.terminal ? {
                 elementId: snap.terminal.elementId,
-                terminalIndex: snap.terminal.name === 't2' ? 1 : 0
+                terminalIndex: snap.terminal.terminalIndex !== undefined ? snap.terminal.terminalIndex : (snap.terminal.name === 't2' ? 1 : 0)
               } : null;
 
               const newWire = {
@@ -685,7 +790,7 @@ class CircuitCanvas {
               this.wireStart = { x: snap.x, y: snap.y };
               this.wireStartBinding = snap.terminal ? {
                 elementId: snap.terminal.elementId,
-                terminalIndex: snap.terminal.name === 't2' ? 1 : 0
+                terminalIndex: snap.terminal.terminalIndex !== undefined ? snap.terminal.terminalIndex : (snap.terminal.name === 't2' ? 1 : 0)
               } : null;
             }
           }
@@ -729,7 +834,23 @@ class CircuitCanvas {
         this.panY = this.initialPan.y + dy;
         this.render();
       } else if (this.isDragging && this.selectedItem) {
-        if (this.isDraggingCurveHandle || this.selectedItem.type === 'wire_curve_handle') {
+        if (this.isResizingImage && this.selectedItem.type === 'element' && this.selectedItem.item.type === 'image') {
+          const el = this.selectedItem.item;
+          const dx = Math.abs(worldPos.x - el.x);
+          const dy = Math.abs(worldPos.y - el.y);
+          const isRotated90 = ((el.rotation || 0) % 180) !== 0;
+          const targetHalfW = isRotated90 ? dy : dx;
+          const targetHalfH = isRotated90 ? dx : dy;
+          const aspect = (el.baseHeight || el.height) / (el.baseWidth || el.width || 1);
+          let newW = Math.max(40, Math.min(2400, Math.max(targetHalfW * 2, (targetHalfH * 2) / aspect)));
+          el.width = Math.round(newW);
+          el.height = Math.round(newW * aspect);
+          if (el.baseWidth) {
+            el.scaleFactor = +(el.width / el.baseWidth).toFixed(2);
+          }
+          if (this.onSelectionChange) this.onSelectionChange(this.selectedItem);
+          this.render();
+        } else if (this.isDraggingCurveHandle || this.selectedItem.type === 'wire_curve_handle') {
           // Mengatur lengkungan kawat secara bebas (Atas, Bawah, dll.)
           const w = this.selectedItem.item;
           const mx = (w.x1 + w.x2) / 2;
@@ -782,6 +903,9 @@ class CircuitCanvas {
       if (this.isDragging) {
         this.isDragging = false;
         this.isDraggingCurveHandle = false;
+        this.isResizingImage = false;
+        this.resizeCorner = null;
+        this.resizeStart = null;
         this.saveState();
         if (this.isSimulating) {
           this.runSimulation();
@@ -795,6 +919,34 @@ class CircuitCanvas {
       this.isMouseInside = false;
       endAction();
       this.render();
+    });
+
+    // Drag & Drop Gambar Referensi langsung ke Kanvas
+    this.canvas.addEventListener('dragover', (e) => {
+      e.preventDefault();
+    });
+
+    this.canvas.addEventListener('drop', (e) => {
+      e.preventDefault();
+      if (this.isSimulating) {
+        if (this.onBlockedEdit) {
+          this.onBlockedEdit('Rangkaian terkunci saat simulasi berjalan. Hentikan simulasi (Stop) untuk mengimpor gambar.');
+        }
+        return;
+      }
+      const files = e.dataTransfer && e.dataTransfer.files;
+      if (files && files.length > 0) {
+        const file = Array.from(files).find(f => f.type && f.type.startsWith('image/'));
+        if (file) {
+          const screenPos = getScreenPos(e);
+          const worldPos = this.screenToWorld(screenPos.x, screenPos.y);
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            this.importImage(ev.target.result, worldPos.x, worldPos.y);
+          };
+          reader.readAsDataURL(file);
+        }
+      }
     });
 
     this.canvas.addEventListener('dblclick', () => {
@@ -903,6 +1055,7 @@ class CircuitCanvas {
 
           if (this.selectedItem.type === 'element') {
             const el = this.selectedItem.item;
+            if (el.type === 'image' && el.locked) return;
             this.moveElement(el, el.x + dx, el.y + dy);
           } else if (this.selectedItem.type === 'wire') {
             this.selectedItem.item.x1 += dx;
@@ -1250,6 +1403,29 @@ class CircuitCanvas {
   }
 
   hitTest(x, y) {
+    // -1. Handle Resize Sudut Gambar Referensi yang Sedang Dipilih
+    if (this.selectedItem && this.selectedItem.type === 'element' && this.selectedItem.item.type === 'image' && !this.selectedItem.item.locked) {
+      const imgEl = this.selectedItem.item;
+      const rad = ((imgEl.rotation || 0) * Math.PI) / 180;
+      const cos = Math.cos(rad);
+      const sin = Math.sin(rad);
+      const hw = (imgEl.width || 200) / 2;
+      const hh = (imgEl.height || 150) / 2;
+      const corners = [
+        { name: 'nw', lx: -hw, ly: -hh },
+        { name: 'ne', lx: hw, ly: -hh },
+        { name: 'se', lx: hw, ly: hh },
+        { name: 'sw', lx: -hw, ly: hh }
+      ];
+      for (const c of corners) {
+        const wx = imgEl.x + c.lx * cos - c.ly * sin;
+        const wy = imgEl.y + c.lx * sin + c.ly * cos;
+        if (Math.hypot(wx - x, wy - y) <= 12) {
+          return { type: 'image_resize_handle', item: imgEl, corner: c.name };
+        }
+      }
+    }
+
     // 0. Prioritas Utama: Handle Lengkungan Kawat (Control Point)
     if (this.selectedItem && this.selectedItem.type === 'wire' && this.selectedItem.item.curved) {
       const cp = this.getCurveControlPoint(this.selectedItem.item);
@@ -1267,9 +1443,10 @@ class CircuitCanvas {
       }
     }
 
-    // 1. Elemen
+    // 1. Elemen (kecuali gambar referensi agar komponen di atasnya tetap prioritas)
     for (let i = this.elements.length - 1; i >= 0; i--) {
       const el = this.elements[i];
+      if (el.type === 'image') continue;
       if (el.type === 'text') {
         const fontSize = el.fontSize || 14;
         const cleanLen = (el.text || 'Teks').replace(/\$/g, '').length;
@@ -1343,6 +1520,22 @@ class CircuitCanvas {
         if (dist <= 8) return { type: 'wire', item: w };
       }
     }
+
+    // 3. Gambar Referensi (lapisan paling belakang)
+    for (let i = this.elements.length - 1; i >= 0; i--) {
+      const el = this.elements[i];
+      if (el.type !== 'image') continue;
+      const rad = ((el.rotation || 0) * Math.PI) / 180;
+      const cos = Math.cos(-rad);
+      const sin = Math.sin(-rad);
+      const dx = x - el.x;
+      const dy = y - el.y;
+      const lx = dx * cos - dy * sin;
+      const ly = dx * sin + dy * cos;
+      if (Math.abs(lx) <= (el.width || 200) / 2 && Math.abs(ly) <= (el.height || 150) / 2) {
+        return { type: 'element', item: el };
+      }
+    }
     return null;
   }
 
@@ -1408,6 +1601,17 @@ class CircuitCanvas {
           ctx.fillRect(x - dotSize / 2, y - dotSize / 2, dotSize, dotSize);
         }
       }
+    }
+
+    // 1.5. Gambar Referensi (di belakang kawat & komponen untuk bantuan coret-coretan)
+    for (const el of this.elements) {
+      if (el.type !== 'image') continue;
+      ctx.save();
+      ctx.translate(el.x, el.y);
+      ctx.rotate(((el.rotation || 0) * Math.PI) / 180);
+      const isSel = this.selectedItem && this.selectedItem.type === 'element' && this.selectedItem.item.id === el.id;
+      this.drawImageElement(ctx, el, isSel);
+      ctx.restore();
     }
 
     // 2. Kawat (Lurus & Melengkung)
@@ -1499,6 +1703,7 @@ class CircuitCanvas {
 
     // 4. Komponen & Anotasi
     for (const el of this.elements) {
+      if (el.type === 'image') continue;
       ctx.save();
       ctx.translate(el.x, el.y);
       ctx.rotate((el.rotation * Math.PI) / 180);
@@ -1540,7 +1745,7 @@ class CircuitCanvas {
     if (this.isSimulating && this.simulationResults && this.simulationResults.nodeVoltages) {
       ctx.save();
       for (const el of this.elements) {
-        if (['text', 'current_arrow', 'mesh_loop', 'polarity'].includes(el.type)) continue;
+        if (['text', 'image', 'current_arrow', 'mesh_loop', 'polarity'].includes(el.type)) continue;
         const terms = this.getTerminals(el);
         const res = this.simulationResults.elements ? this.simulationResults.elements.get(el.id) : null;
         if (res && terms.length >= 2) {
@@ -1704,6 +1909,51 @@ class CircuitCanvas {
       ctx.lineWidth = 1.2;
       ctx.setLineDash([3, 3]);
       ctx.strokeRect(-boxW / 2, -boxH / 2, boxW, boxH);
+      ctx.restore();
+    }
+  }
+
+  drawImageElement(ctx, el, isSelected) {
+    const w = el.width || 200;
+    const h = el.height || 150;
+    const img = this.getCachedImage(el.src);
+
+    ctx.save();
+    ctx.globalAlpha = (el.opacity !== undefined) ? el.opacity : 0.85;
+    if (img && img.complete && img.naturalWidth > 0) {
+      ctx.drawImage(img, -w / 2, -h / 2, w, h);
+    } else {
+      ctx.fillStyle = '#f1f5f9';
+      ctx.fillRect(-w / 2, -h / 2, w, h);
+      ctx.strokeStyle = '#94a3b8';
+      ctx.strokeRect(-w / 2, -h / 2, w, h);
+    }
+    ctx.restore();
+
+    if (isSelected) {
+      ctx.save();
+      ctx.strokeStyle = el.locked ? '#f59e0b' : '#3b82f6';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 3]);
+      ctx.strokeRect(-w / 2, -h / 2, w, h);
+      ctx.setLineDash([]);
+
+      if (!el.locked) {
+        const handleSize = 8;
+        const corners = [
+          [-w / 2, -h / 2],
+          [w / 2, -h / 2],
+          [w / 2, h / 2],
+          [-w / 2, h / 2]
+        ];
+        for (const [cx, cy] of corners) {
+          ctx.fillStyle = '#ffffff';
+          ctx.strokeStyle = '#2563eb';
+          ctx.lineWidth = 1.5;
+          ctx.fillRect(cx - handleSize / 2, cy - handleSize / 2, handleSize, handleSize);
+          ctx.strokeRect(cx - handleSize / 2, cy - handleSize / 2, handleSize, handleSize);
+        }
+      }
       ctx.restore();
     }
   }
@@ -2563,6 +2813,14 @@ class CircuitCanvas {
         maxX = Math.max(maxX, el.x + halfW);
         minY = Math.min(minY, el.y - halfH);
         maxY = Math.max(maxY, el.y + halfH);
+      } else if (el.type === 'image') {
+        const isRot90 = ((el.rotation || 0) % 180) !== 0;
+        const halfW = (isRot90 ? (el.height || 150) : (el.width || 200)) / 2;
+        const halfH = (isRot90 ? (el.width || 200) : (el.height || 150)) / 2;
+        minX = Math.min(minX, el.x - halfW);
+        maxX = Math.max(maxX, el.x + halfW);
+        minY = Math.min(minY, el.y - halfH);
+        maxY = Math.max(maxY, el.y + halfH);
       } else {
         minX = Math.min(minX, el.x - 45);
         maxX = Math.max(maxX, el.x + 45);
@@ -2609,6 +2867,16 @@ class CircuitCanvas {
     // Geser konteks agar bounding box berada di tengah
     expCtx.translate(-cropX, -cropY);
 
+    // Render gambar referensi di belakang kawat & komponen
+    for (const el of this.elements) {
+      if (el.type !== 'image') continue;
+      expCtx.save();
+      expCtx.translate(el.x, el.y);
+      expCtx.rotate(((el.rotation || 0) * Math.PI) / 180);
+      this.drawImageElement(expCtx, el, false);
+      expCtx.restore();
+    }
+
     // Render rangkaian
     for (const wire of this.wires) {
       expCtx.lineWidth = 2.5;
@@ -2628,6 +2896,7 @@ class CircuitCanvas {
     }
 
     for (const el of this.elements) {
+      if (el.type === 'image') continue;
       expCtx.save();
       expCtx.translate(el.x, el.y);
       expCtx.rotate((el.rotation * Math.PI) / 180);
@@ -2820,7 +3089,7 @@ class CircuitCanvas {
 
     // 2. Partikel mengalir di dalam komponen (Resistor, Saklar ON, Baterai, Ammeter)
     for (const el of this.elements) {
-      if (['text', 'current_arrow', 'mesh_loop', 'polarity', 'node_label'].includes(el.type)) continue;
+      if (['text', 'image', 'current_arrow', 'mesh_loop', 'polarity', 'node_label'].includes(el.type)) continue;
       const elRes = this.simulationResults.elements ? this.simulationResults.elements.get(el.id) : null;
       if (!elRes) continue;
       const iCur = elRes.current || 0;
