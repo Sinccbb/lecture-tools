@@ -204,8 +204,39 @@ class CircuitSolver {
     // 3. Susun Sistem Persamaan MNA: A * x = z
     // Non-reference nodes: 1 s.d nodeCount - 1 (jika ada ground), atau 1 s.d nodeCount - 1 (simpul 0 sbg acuan)
     const numNodes = nodeCount;
-    if (numNodes <= 1) {
+    const hasISource = elements.some(e => e.type === 'isource_dc');
+    if (numNodes <= 1 && !hasISource) {
       return { success: false, message: 'Rangkaian belum tersambung lengkap.' };
+    }
+
+    // Kasus khusus: Sumber arus (isource_dc) terhubung singkat (semua simpul menjadi 1 simpul)
+    // Secara teori rangkaian, sumber arus yang di-short tetap mengalirkan arus penuh pada jalur kawat hubung singkatnya (V = 0 V, I_resistor = 0 A).
+    if (numNodes <= 1 && hasISource) {
+      const elementsResult = new Map();
+      for (const el of elements) {
+        if (['text', 'image', 'current_arrow', 'mesh_loop', 'polarity'].includes(el.type)) continue;
+        elementsResult.set(el.id, { v1: 0, v2: 0, vDrop: 0, current: 0 });
+        if (['dc_voltmeter', 'ac_voltmeter'].includes(el.type)) {
+          el.displayReading = this.formatMeasurement(0, el.type === 'ac_voltmeter' ? 'V~' : 'V');
+        } else if (['dc_ammeter', 'ac_ammeter'].includes(el.type)) {
+          el.displayReading = this.formatMeasurement(0, el.type === 'ac_ammeter' ? 'A~' : 'A');
+        } else if (el.type === 'wattmeter') {
+          el.displayReading = this.formatMeasurement(0, 'W');
+        } else if (el.type === 'multimeter') {
+          const mode = el.meterMode || 'voltage_dc';
+          const unitMap = { voltage_dc: 'V', voltage_ac: 'V~', current_dc: 'A', resistance: 'Ω' };
+          el.displayReading = this.formatMeasurement(0, unitMap[mode] || 'V');
+        }
+      }
+      this.solveWireCurrents(wires, elements, terminals, elementsResult, circuitInstance, true);
+      return {
+        success: true,
+        solved: true,
+        nodeVoltages: [0],
+        elementsResult,
+        elements: elementsResult,
+        message: 'Simulasi berhasil dihitung (jalur hubung singkat sumber arus).'
+      };
     }
 
     // Identifikasi sumber tegangan mandiri & komponen yang memaksakan beda potensial
@@ -332,10 +363,10 @@ class CircuitSolver {
         const g = 1e-12;
         this.addConductance(A, n1, n2, g);
       } else if (el.type === 'isource_dc') {
-        // Sumber arus dari terminal 1 ke terminal 0
+        // Sumber arus dari terminal 0 ke terminal 1 (sesuai arah panah simbol)
         const iVal = this.parseValue(el.value, 2);
-        if (n1 !== 0) z[nIdx(n1)] += iVal;
-        if (n2 !== 0) z[nIdx(n2)] -= iVal;
+        if (n1 !== 0) z[nIdx(n1)] -= iVal;
+        if (n2 !== 0) z[nIdx(n2)] += iVal;
       } else if (el.type === 'dc_voltmeter' || el.type === 'ac_voltmeter') {
         const g = 1e-7; // 10 Megaohm (voltmeter paralel)
         this.addConductance(A, n1, n2, g);
@@ -519,7 +550,7 @@ class CircuitSolver {
    * Menghitung arus listrik yang mengalir di setiap segmen kawat menggunakan Hukum Kirchhoff (KCL).
    * Menentukan besar dan arah arus secara presisi untuk animasi partikel gaya Falstad.
    */
-  static solveWireCurrents(wires, elements, terminals, elementsResult, circuitInstance) {
+  static solveWireCurrents(wires, elements, terminals, elementsResult, circuitInstance, singleNodeShort = false) {
     if (!wires || wires.length === 0) return;
 
     // Reset arus pada semua kawat
@@ -595,6 +626,23 @@ class CircuitSolver {
       wireEdges.push({ wire: w, v1, v2 });
     }
 
+    // Pada mode short-circuit 1 simpul, jadikan ammeter / saklar tertutup sebagai jembatan konduktor dalam graf kawat
+    const meterEdges = [];
+    if (singleNodeShort) {
+      for (const el of elements) {
+        const isClosedSwitch = el.type === 'switch' && (el.closed || el.state === 'closed' || el.value === 'Closed');
+        const isAmmeter = ['dc_ammeter', 'ac_ammeter'].includes(el.type) || (el.type === 'multimeter' && (el.meterMode || 'voltage_dc') === 'current_dc');
+        if (isClosedSwitch || isAmmeter) {
+          const terms = circuitInstance.getTerminals(el);
+          if (terms.length >= 2) {
+            const v1 = getOrCreateVertex(terms[0].x, terms[0].y);
+            const v2 = getOrCreateVertex(terms[1].x, terms[1].y);
+            meterEdges.push({ el, v1, v2 });
+          }
+        }
+      }
+    }
+
     // Kaitkan terminal ke vertex kawat terdekat
     for (const t of terminals) {
       const inj = terminalInjection.get(t.id) || 0;
@@ -613,6 +661,10 @@ class CircuitSolver {
     for (const edge of wireEdges) {
       adj[edge.v1].push({ neighbor: edge.v2, edge });
       adj[edge.v2].push({ neighbor: edge.v1, edge });
+    }
+    for (const mEdge of meterEdges) {
+      adj[mEdge.v1].push({ neighbor: mEdge.v2, edge: mEdge });
+      adj[mEdge.v2].push({ neighbor: mEdge.v1, edge: mEdge });
     }
 
     const visited = new Array(vertices.length).fill(false);
@@ -670,6 +722,19 @@ class CircuitSolver {
           }
         }
       }
+      for (const mEdge of meterEdges) {
+        if (vMap.has(mEdge.v1) && vMap.has(mEdge.v2)) {
+          const i1 = vMap.get(mEdge.v1);
+          const i2 = vMap.get(mEdge.v2);
+          if (i1 !== i2) {
+            const conductance = 1.0;
+            G[i1][i1] += conductance;
+            G[i2][i2] += conductance;
+            G[i1][i2] -= conductance;
+            G[i2][i1] -= conductance;
+          }
+        }
+      }
 
       // Gunakan vertex 0 sebagai acuan dalam sub-graf ini
       const G_sub = Array.from({ length: M - 1 }, () => new Array(M - 1).fill(0));
@@ -691,6 +756,24 @@ class CircuitSolver {
             // I_w dari v1 ke v2
             const iWire = phi[i1] - phi[i2];
             edge.wire.current = iWire;
+          }
+        }
+        for (const mEdge of meterEdges) {
+          if (vMap.has(mEdge.v1) && vMap.has(mEdge.v2)) {
+            const i1 = vMap.get(mEdge.v1);
+            const i2 = vMap.get(mEdge.v2);
+            const iMeter = phi[i1] - phi[i2];
+            const el = mEdge.el;
+            const prevRes = elementsResult.get(el.id) || { v1: 0, v2: 0, vDrop: 0, current: 0 };
+            prevRes.current = iMeter;
+            elementsResult.set(el.id, prevRes);
+            if (el.type === 'dc_ammeter') {
+              el.displayReading = this.formatMeasurement(iMeter, 'A');
+            } else if (el.type === 'ac_ammeter') {
+              el.displayReading = this.formatMeasurement(Math.abs(iMeter), 'A~');
+            } else if (el.type === 'multimeter') {
+              el.displayReading = this.formatMeasurement(iMeter, 'A');
+            }
           }
         }
       }
